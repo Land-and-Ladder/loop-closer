@@ -10,6 +10,7 @@ Publish with capabilities {"db": {}, "sample": {"images": true}}.
 """
 import argparse
 import json
+from html import escape as html_escape
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -19,7 +20,7 @@ TEMPLATE = HERE.parent / "assets" / "loop-closer.template.html"
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", required=True, help="where to write the page")
-    ap.add_argument("--title", default="Loop Closer")
+    ap.add_argument("--title", default="Triple Task Tinder")
     ap.add_argument("--tagline", default="Task Tinder, jacked")
     args = ap.parse_args()
 
@@ -28,6 +29,8 @@ def main():
     if html.count("__CONFIG__") != 1:
         raise SystemExit("template must contain exactly one __CONFIG__ placeholder")
     html = html.replace("__CONFIG__", json.dumps(cfg, ensure_ascii=False).replace("</", "<\\/"))
+    html = html.replace("<title>Loop Closer</title>", "<title>%s</title>" % html_escape(args.title), 1)
+    html = html.replace('<h1 id="h1">Loop Closer</h1>', '<h1 id="h1">%s</h1>' % html_escape(args.title), 1)
     Path(args.out).write_text(html, encoding="utf-8")
     print("wrote %s (%d KB), app mode" % (args.out, len(html.encode("utf-8")) // 1024))
 

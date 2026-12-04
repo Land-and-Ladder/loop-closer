@@ -844,7 +844,7 @@ const T=(function(){
   function prompt(text){
     const when=new Date(today+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'});
     const open=[...openMap.values()].slice(0,150).map(t=>({id:t.id,title:t.title,size:t.size,due:t.due||null}));
-    return `You turn Neal's daily to-do list into cards for Loop Closer, a swipe-deck app for an ADHD brain. Today is ${when} (${today}).
+    return `You turn Neal's daily to-do list into cards for ${CFG.title}, a swipe-deck app for an ADHD brain. Today is ${when} (${today}).
 
 Rules:
 - One card per task on the list. Skip crossed-out lines. Keep Neal's words for the title, start it with a verb, under 80 characters.
@@ -949,7 +949,7 @@ $('tonightBtn').onclick=()=>{if(!ANCHOR)return;S.order=S.order.filter(x=>x!==ANC
 
 // ───────────────────────── SETUP (from CFG) ─────────────────────────
 $('cCta').innerHTML='<span>'+esc(CTA.text)+'</span><a class="btn" href="'+esc(CTA.href)+'" target="_blank" rel="noopener">'+esc(CTA.label)+' →</a>';
-$('helpCredit').innerHTML='Loop Closer is by <a href="https://www.logancurrie.com" target="_blank" rel="noopener">Logan Currie</a>. Free, <a href="https://github.com/loganhc-09/loop-closer" target="_blank" rel="noopener">open source</a>. Her Sunday newsletter is <a href="'+esc(CTA.href)+'" target="_blank" rel="noopener">Womansplaining AI</a>.';
+$('helpCredit').innerHTML=(APP&&CFG.title!=='Loop Closer'?esc(CFG.title)+' is built on Loop Closer, by ':'Loop Closer is by ')+'<a href="https://www.logancurrie.com" target="_blank" rel="noopener">Logan Currie</a>. Free, <a href="https://github.com/loganhc-09/loop-closer" target="_blank" rel="noopener">open source</a>. Her Sunday newsletter is <a href="'+esc(CTA.href)+'" target="_blank" rel="noopener">Womansplaining AI</a>.';
 if(CFG.imported){$('resetRow').hidden=false;$('resetDeck').onclick=()=>{try{localStorage.removeItem('loop-closer-import');localStorage.removeItem(KEY)}catch(e){}location.reload()}}
 document.title=CFG.title;$('h1').textContent=CFG.title;$('dateLine').textContent=CFG.dateLine+(CFG.tagline?' · '+CFG.tagline:'');
 const GOAL_LABELS=['gentle','solid','menace'];
@@ -1026,7 +1026,7 @@ if(APP)T.start();else (async()=>{try{if(!window.claude||!window.claude.use)retur
     const now=ft?ft.title:(current?current.title:'');return {t:t.slice(0,30),now:now||'',label:ft?'Now: ':'Up next: '}}
   async function updateTray(force){if(!trayOn)return;const st=trayState(),key=st.t+'|'+st.now;if(!force&&key===trayKey)return;trayKey=key;
     const menu=[];if(st.now)menu.push({label:st.label+st.now.slice(0,60),enabled:false},{type:'separator'});
-    menu.push({label:'Open Loop Closer',click:()=>floating()?exitFloat('open'):dt.window.show().catch(()=>{})},
+    menu.push({label:'Open '+CFG.title,click:()=>floating()?exitFloat('open'):dt.window.show().catch(()=>{})},
               {label:'Quick add a card  (⌥⇧L)',click:quickAdd});
     try{await dt.tray.set({title:st.t,toolTip:'Cards closed today and XP',menu})}catch(e){trayOn=false}}
 
