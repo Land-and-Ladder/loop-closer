@@ -978,6 +978,7 @@ if(APP)T.start();else (async()=>{try{if(!window.claude||!window.claude.use)retur
 // in a browser or on a phone everything below stays dormant (or offers the install).
 (function(){
   const FK='ttt-float',RK='ttt-resume',AK='ttt-open-add',HOTKEY='Alt+Shift+L';
+  const ICON='__TTT_ICON__'; // Dock icon, a PNG data URL filled in by build_app.py
   const FLOAT_OPTS={frame:false,alwaysOnTop:true,dragHeight:0,resizable:false,width:330,height:84};
   const rd=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
   const wr=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -1049,6 +1050,10 @@ if(APP)T.start();else (async()=>{try{if(!window.claude||!window.claude.use)retur
         b.onclick=()=>d.install.request().catch(()=>{})}}catch(e){}
       resume();return}
     dt=d;
+    // Dock icon: embedded by build_app.py, else the ttt-icon.png published next to the page
+    (ICON.startsWith('data:image/png')?Promise.resolve(ICON):fetch('ttt-icon.png').then(r=>r.ok?r.blob():Promise.reject(r.status))
+      .then(b=>new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=no;fr.readAsDataURL(b)})))
+      .then(u=>dt.app.dock.setIcon(u)).catch(()=>{});
     let applied={};try{applied=(await dt.window.getOptions()).applied||{}}catch(e){}
     const isFloat=applied.alwaysOnTop===true&&applied.frame===false;
     if(floating()){
