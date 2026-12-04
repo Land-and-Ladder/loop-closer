@@ -1,5 +1,6 @@
 <meta charset="utf-8">
 <title>Loop Closer</title>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["overlay", "shortcuts", "menu-bar"]}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@400;500;700;900&family=DM+Mono:wght@400;500&display=swap">
 <style>
 :root{
@@ -9,7 +10,10 @@
   --shadow:6px 6px 0 var(--ink);
 }
 *{box-sizing:border-box}
-html{color-scheme:light only}
+html,:root{color-scheme:light only}
+/* TTT fix: the Claude viewer can run in dark mode, where unstyled controls default to white text. Pin them to ink. */
+button,input,textarea,select{color:var(--ink)}
+.sheet textarea,.sheet input[type=text]{background:#fff}
 body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.4;-webkit-font-smoothing:antialiased;min-height:100vh;overflow-x:hidden;transition:background .6s}
 body.surge{background:#FFB3D1}
 body.hard{background:#CFE0FF}
@@ -206,6 +210,21 @@ body.shake{animation:bodyshake .4s}
 .rvrow .chips{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:45%}
 .empty .snapgo{background:var(--cobalt);color:#fff;border:3px solid var(--ink);border-radius:12px;padding:10px 14px;font-family:var(--display);font-size:13px;box-shadow:4px 4px 0 var(--ink)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* TTT: Mac app. Floating timer = the same window, shrunk and kept on top. */
+#mini{position:fixed;inset:0;display:none;align-items:center;gap:12px;padding:10px 12px;background:var(--ink);color:var(--ground);-webkit-app-region:drag;app-region:drag;z-index:100;font-family:var(--body)}
+body.floating{background:var(--ink)}
+body.floating::before{display:none}
+body.floating>*:not(#mini){display:none!important}
+body.floating #mini{display:flex}
+#mini .mpie{width:46px;height:46px;border-radius:50%;flex:none;border:2px solid var(--ground)}
+#mini .mtxt{flex:1;min-width:0}
+#mini .mtitle{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ground)}
+#mini .mtime{font-family:var(--display);font-size:28px;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--mint)}
+#mini.over .mtime{color:var(--pink);font-size:20px}
+#mini .mbtns{display:flex;flex-direction:column;gap:6px;-webkit-app-region:no-drag;app-region:no-drag}
+#mini .mbtns button{width:36px;height:30px;border-radius:8px;border:2px solid var(--ground);background:transparent;color:var(--ground);font-size:15px;line-height:1}
+#mini .mbtns #miniDone{background:var(--mint);color:var(--ink);border-color:var(--mint)}
 </style>
 
 <div class="app">
@@ -244,6 +263,7 @@ body.shake{animation:bodyshake .4s}
     <button id="diceBtn">🎲 pick for me</button>
     <button id="hardBtn">🔒 hard mode</button>
     <button id="helpBtn">? help</button>
+    <button id="macBtn" hidden></button>
   </div>
   <div class="parked" id="parked" hidden><b>Parking lot</b><ul id="parkedList"></ul></div>
   <div class="stripcap" id="stripCap">your deck</div>
@@ -282,7 +302,7 @@ body.shake{animation:bodyshake .4s}
   <div class="first"><b>First move</b><span id="fFirst"></span></div>
   <div class="ifthen" id="fIf"></div>
   <div class="disk"><div class="pie" id="fPie"></div><div><div class="timer" id="fTimer">10:00</div><div class="tpick"><button data-m="5">5</button><button data-m="10" class="on">10</button><button data-m="25">25</button></div></div></div>
-  <div class="row"><button class="mini" id="fOpened">I opened it (+3)</button><a class="mini" id="fLink" href="#" target="_blank" rel="noopener" hidden style="text-decoration:none">↗ open the thing</a></div>
+  <div class="row"><button class="mini" id="fOpened">I opened it (+3)</button><button class="mini" id="fFloat" hidden>📌 float timer</button><a class="mini" id="fLink" href="#" target="_blank" rel="noopener" hidden style="text-decoration:none">↗ open the thing</a></div>
   <div class="park"><input type="text" id="fPark" placeholder="Intrusive thought? Park it here, stay in."><button id="fParkBtn">PARK</button></div>
   <textarea id="fNote" placeholder="What happened? (optional, one line)"></textarea>
   <div class="bd"><span class="pulse"></span><span id="bdTxt">Body double online.</span></div>
@@ -379,6 +399,12 @@ body.shake{animation:bodyshake .4s}
   <div class="row"><button class="primary" id="cCopy">COPY RECAP</button><button class="ghost" id="cClose">keep going</button></div>
 </div></div>
 
+<!-- TTT: floating timer (Mac app only) -->
+<div id="mini" aria-live="polite">
+  <div class="mpie" id="miniPie"></div>
+  <div class="mtxt"><div class="mtitle" id="miniTitle"></div><div class="mtime" id="miniTime">--:--</div></div>
+  <div class="mbtns"><button id="miniDone" title="Done">✓</button><button id="miniBack" title="Back to the full app">⤢</button></div>
+</div>
 <script>
 // ───────────────────────── CONFIG (injected by build.py) ─────────────────────────
 const BASE_CFG=__CONFIG__;
@@ -947,4 +973,96 @@ setInterval(renderClocks,1000);setInterval(()=>{renderRound();coach()},30000);
 renderAll();
 if(!APP&&!S.goal)$('setup').classList.add('on');
 if(APP)T.start();else (async()=>{try{if(!window.claude||!window.claude.use)return;db=await window.claude.use('db');if(!db)return;dbDoc=db.doc('days/'+CFG.day);const snap=await dbDoc.get().catch(()=>null);const remote=snap&&snap.exists&&snap.data?snap.data():null;if(remote&&(remote.xp||0)>S.xp){S.xp=remote.xp;S.tix=remote.tix||0;S.done=remote.done||[];S.shelved=remote.shelved||[];S.skips=remote.skips||{};S.custom=remote.custom||[];S.parked=remote.parked||[];S.goal=remote.goal||S.goal;S.stake=remote.stake||S.stake;save();renderAll()}else save()}catch(e){}})();
+// ───────────── TTT: Mac app (desktop capability) ─────────────
+// Floating timer, menu bar tracker, quick-add hotkey. Only inside the installed app;
+// in a browser or on a phone everything below stays dormant (or offers the install).
+(function(){
+  const FK='ttt-float',RK='ttt-resume',AK='ttt-open-add',HOTKEY='Alt+Shift+L';
+  const FLOAT_OPTS={frame:false,alwaysOnTop:true,dragHeight:0,resizable:false,width:330,height:84};
+  const rd=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
+  const wr=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+  const code=e=>String(e&&e.message||e).split(':')[0];
+  let dt=null,fl=rd(FK),trayKey='',trayOn=false;
+  const floating=()=>document.body.classList.contains('floating');
+  if(fl&&fl.timerEnd)document.body.classList.add('floating'); // no flash of the full page
+
+  // ── floating timer ──
+  function miniTick(){if(!fl)return;const left=fl.timerEnd-Date.now(),d=Math.floor(left/1000);
+    $('miniTitle').textContent=fl.title||'';
+    $('miniTime').textContent=d<=0?'SHIP IT?':String(Math.floor(d/60)).padStart(2,'0')+':'+String(d%60).padStart(2,'0');
+    $('mini').classList.toggle('over',d<=0);
+    const frac=Math.max(0,left/Math.max(1,fl.timerEnd-fl.timerStart));
+    $('miniPie').style.background=`conic-gradient(var(--pink) ${frac*360}deg,rgba(255,233,74,.15) ${frac*360}deg)`;
+    document.title=(d<=0?'⏰ SHIP IT?':'⏱ '+$('miniTime').textContent)+' · '+(fl.title||'').slice(0,24);
+    if(d<=0&&!fl.dinged){fl.dinged=1;wr(FK,fl);try{snd.ding()}catch(e){}}}
+  if(floating()){miniTick();setInterval(miniTick,1000)}
+
+  async function startFloat(){if(!dt||!focusCard)return;
+    wr(FK,{id:focusCard.id,title:focusCard.title,timerStart,timerEnd});
+    try{const r=await dt.window.setOptions(FLOAT_OPTS);
+      if(r&&r.applied==='next_open'){wr(FK,null);toast('Floating works after you reopen the app once.')}
+      else if(r&&!r.reloading){fl=rd(FK);document.body.classList.add('floating');miniTick();setInterval(miniTick,1000)}}
+    catch(e){wr(FK,null);toast(code(e)==='EPERM'?'Floating is off for this app. Turn it on from 🖥 Mac permissions.':'Could not float the timer ('+code(e)+').')}}
+
+  async function exitFloat(then){const st=rd(FK);wr(FK,null);if(st)wr(RK,Object.assign({},st,{then}));
+    try{await dt.window.setOptions({})}catch(e){document.body.classList.remove('floating');resume()}}
+
+  // after a reload back to full size: reopen the card with the same countdown
+  function resume(){const rs=rd(RK);if(!rs)return;wr(RK,null);const t0=Date.now();
+    (function wait(){const c=cards()[rs.id];
+      if(!c){if(Date.now()-t0<15000)return setTimeout(wait,300);toast('That card is not in today\'s deck any more.');return}
+      openFocus(c);clearInterval(timerIv);timerStart=rs.timerStart;timerEnd=rs.timerEnd;tickTimer();timerIv=setInterval(tickTimer,1000);
+      if(rs.then==='done')setTimeout(()=>completeCard('done'),50)})()}
+
+  // ── quick add ──
+  async function quickAdd(){if(floating()){wr(AK,1);exitFloat('open');return}
+    try{await dt.window.show()}catch(e){}
+    $('add').classList.add('on');setTimeout(()=>{try{$('addText').focus()}catch(e){}},60)}
+
+  // ── menu bar tracker ──
+  function trayState(){const g=S.goal||CFG.goals[1]||CFG.goals[0]||1;let t=cleared()+'/'+g+' · '+S.xp+' XP';
+    const ft=fl||(focusCard&&timerEnd?{timerEnd,title:focusCard.title}:null);
+    if(ft&&ft.timerEnd>Date.now())t='⏱ '+Math.ceil((ft.timerEnd-Date.now())/60000)+'m · '+t;
+    const now=ft?ft.title:(current?current.title:'');return {t:t.slice(0,30),now:now||'',label:ft?'Now: ':'Up next: '}}
+  async function updateTray(force){if(!trayOn)return;const st=trayState(),key=st.t+'|'+st.now;if(!force&&key===trayKey)return;trayKey=key;
+    const menu=[];if(st.now)menu.push({label:st.label+st.now.slice(0,60),enabled:false},{type:'separator'});
+    menu.push({label:'Open Loop Closer',click:()=>floating()?exitFloat('open'):dt.window.show().catch(()=>{})},
+              {label:'Quick add a card  (⌥⇧L)',click:quickAdd});
+    try{await dt.tray.set({title:st.t,toolTip:'Cards closed today and XP',menu})}catch(e){trayOn=false}}
+
+  // ── permissions + the button in the tools row ──
+  async function setupExtras(){const btn=$('macBtn');let st={};try{st=await dt.permissions.state()}catch(e){}
+    if(st['menu-bar']==='granted'&&!trayOn){trayOn=true;updateTray(true);setInterval(updateTray,5000)}
+    if(st.shortcuts==='granted'){try{await dt.globalShortcut.register(HOTKEY,quickAdd)}catch(e){}}
+    $('fFloat').hidden=!(st.overlay==='granted'||st.overlay==='prompt');
+    const asks=['menu-bar','shortcuts','overlay'].filter(p=>st[p]==='prompt');
+    const said_no=['menu-bar','shortcuts','overlay'].some(p=>st[p]==='denied');
+    if(asks.length){btn.textContent='🖥 turn on Mac extras';btn.hidden=false;
+      btn.onclick=async()=>{try{await dt.permissions.request(asks)}catch(e){}setupExtras()}}
+    else if(said_no){btn.textContent='🖥 Mac permissions';btn.hidden=false;btn.onclick=()=>dt.permissions.manage().then(setupExtras).catch(()=>{})}
+    else btn.hidden=true}
+
+  async function boot(){let d=null;try{d=window.claude&&window.claude.use?await window.claude.use('desktop'):null}catch(e){d=null}
+    if(!d||!d.fs){ // not inside the app window
+      if(floating()){document.body.classList.remove('floating');wr(FK,null)}
+      try{if(d&&d.install&&await d.install.state()==='available'){const b=$('macBtn');b.textContent='🖥 install Mac app';b.hidden=false;
+        b.onclick=()=>d.install.request().catch(()=>{})}}catch(e){}
+      resume();return}
+    dt=d;
+    let applied={};try{applied=(await dt.window.getOptions()).applied||{}}catch(e){}
+    const isFloat=applied.alwaysOnTop===true&&applied.frame===false;
+    if(floating()){
+      if(!isFloat){document.body.classList.remove('floating');const st=rd(FK);wr(FK,null);if(st)wr(RK,st);resume()} // could not float: carry on full size
+      else{dt.window.place({anchor:'top_right',margin:16,width:FLOAT_OPTS.width,height:FLOAT_OPTS.height}).catch(()=>{});
+        dt.window.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:true}).catch(()=>{})}}
+    else{
+      if(isFloat){try{await dt.window.setOptions({});return}catch(e){}} // left floating last time: back to full size
+      resume();if(rd(AK)){wr(AK,null);setTimeout(quickAdd,300)}}
+    setupExtras()}
+
+  $('fFloat').onclick=startFloat;
+  $('miniBack').onclick=()=>exitFloat('open');
+  $('miniDone').onclick=()=>exitFloat('done');
+  boot();
+})();
 </script>
