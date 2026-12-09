@@ -204,6 +204,9 @@ body.shake{animation:bodyshake .4s}
 .rvrow.sub{margin-left:14px;width:calc(100% - 14px)}
 .rvrow.off{opacity:.45;background:#fff}
 .rvrow.off .rvt b{text-decoration:line-through}
+#bgSizePick button small{display:block;opacity:.7;font-family:var(--mono);font-size:11px}
+#bgSizePick button.on{opacity:.45}
+#bigger .rv{display:flex;flex-direction:column;gap:6px;margin:8px 0}
 .rvrow .rvk{font-family:var(--mono);font-size:14px;width:18px;flex:none}
 .rvrow .rvt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;font-size:14px}
 .rvrow .rvt .note{font-size:11px}
@@ -307,7 +310,7 @@ body.floating #mini{display:flex}
   <textarea id="fNote" placeholder="What happened? (optional, one line)"></textarea>
   <div class="bd"><span class="pulse"></span><span id="bdTxt">Body double online.</span></div>
   <button class="done-btn" id="fDone">DONE ✓</button>
-  <div class="row"><button class="ghost" id="fChip">did the first move only (+chip)</button><button class="ghost" id="fShelve">shelve it</button></div>
+  <div class="row"><button class="ghost" id="fChip">did the first move only (+chip)</button><button class="ghost" id="fBigger" hidden>bigger than I thought</button><button class="ghost" id="fShelve">shelve it</button></div>
 </div></div>
 
 <!-- WALL OF AWFUL -->
@@ -321,6 +324,23 @@ body.floating #mini{display:flex}
     <button data-a="big">🏔 Big<br><small>there's no edge to grab</small></button>
   </div>
   <div class="row"><button class="ghost" id="awfulClose">never mind</button></div>
+</div></div>
+
+<!-- TTT: BIGGER THAN I THOUGHT. Split it into subtasks (Claude suggests them), or keep it as one task and resize it. -->
+<div class="overlay" id="bigger"><div class="sheet">
+  <h3>Bigger than you thought</h3>
+  <p class="note" id="bgWhat"></p>
+  <div id="bgSplit">
+    <p class="note" id="bgBusy" hidden></p>
+    <div class="rv" id="bgList"></div>
+    <textarea id="bgAdd" placeholder="Add your own pieces, one per line"></textarea>
+    <div class="row"><button class="primary" id="bgGo">SPLIT IT</button><button class="ghost" id="bgOne">one task, just BIG</button><button class="ghost" id="bgClose">never mind</button></div>
+  </div>
+  <div id="bgSizes" hidden>
+    <p class="note">How big is it really? Claude learns from this.</p>
+    <div class="menu" id="bgSizePick"></div>
+    <div class="row"><button class="ghost" id="bgAwful">right size, it's just awful</button><button class="ghost" id="bgNever">never mind</button></div>
+  </div>
 </div></div>
 
 <!-- RECESS -->
@@ -549,7 +569,7 @@ function renderRound(){
 }
 function coach(){
   const n=cleared(),q=queue(),c=cards();const top=q[0]?c[q[0]]:null;let m;
-  if(!q.length)m='Deck\'s clear. Cash out, read the list, feel it.';
+  if(!q.length)m=Object.keys(c).length?'Deck\'s clear. Cash out, read the list, feel it.':'Nothing dealt yet. Write today\'s list, then snap it or dump it in.';
   else if(n===0)m='Just one. Swipe right on the small one (or tap LET\'S GO). The timer does the rest.';
   else if(S.combo>=4&&top&&top.size!=='BOSS')m='Combo\'s hot. This is the moment for a boss. Jump to it or pick for me.';
   else if(top&&top.tag==='text')m='Texts first. Thirty seconds each, three in a row lights the combo.';
@@ -622,8 +642,9 @@ document.getElementById('stack').addEventListener('click',e=>{const top=e.target
 async function openFocus(c,awfulMove){
   focusCard=c;$('fTitle').textContent=c.title;$('fFirst').textContent=awfulMove||c.first||'Open the thing. Look at it. That counts as starting.';$('fNote').value='';$('fPark').value='';
   $('fEyebrow').textContent=(c.size==='BOSS'?'☠ BOSS FIGHT':'IN PLAY')+' · +'+Math.round(XP[c.size]*mult())+' XP · beat the clock for +'+Math.round(XP[c.size]*.3);
-  $('fIf').innerHTML=`IF stuck at 2 min → THEN do the 30-second version and tap chip.<br>IF you finish early → THEN don't start the next one here, come back and swipe.${S.bundle?'<br>Treat: '+esc(S.bundle)+'. Have it now.':''}`;
-  $('fChip').hidden=!(c.size==='BOSS'||c.size==='L'||!!awfulMove);
+  const bigC=c.size==='BOSS'||c.size==='L'||!!awfulMove;
+  $('fIf').innerHTML=(bigC?'IF stuck at 2 min → THEN do the 30-second version and tap chip.':'IF stuck at 2 min → THEN tap "bigger than I thought", and divide it into subtasks.')+`<br>IF you finish early → THEN don't start the next one here, come back and swipe.${S.bundle?'<br>Treat: '+esc(S.bundle)+'. Have it now.':''}`;
+  $('fChip').hidden=!bigC;$('fBigger').hidden=bigC;
   const ob=$('fOpened');ob.classList.toggle('done',!!S.opened[c.id]);ob.textContent=S.opened[c.id]?'opened ✓':'I opened it (+3)';
   const lk=$('fLink');const href=safeHref(c.link);if(href){lk.hidden=false;lk.href=href}else lk.hidden=true;
   timerMin=c.size==='S'?5:c.size==='M'?10:25;
@@ -724,7 +745,7 @@ function bragText(){const c=lastCleared;return c?`Just cleared "${c.title.split(
 // Every device folds all devices' actions into the same state, so phone and Mac stay in sync
 // without overwriting each other. The action log doubles as the usage log for later review.
 const T=(function(){
-  const noop={act(){},taskDone(){},start(){},addPlain(){},emptyHtml(){return ''},saveNote(){return ''}};
+  const noop={act(){},taskDone(){},start(){},addPlain(){},emptyHtml(){return ''},saveNote(){return ''},bigger(){$('awful').classList.add('on')}};
   if(!APP)return noop;
   const today=CFG.day,SIZE_I={S:0,M:1,L:2,BOSS:3};
   const rid=()=>Math.random().toString(36).slice(2,10);
@@ -734,6 +755,8 @@ const T=(function(){
   let seq=mine.reduce((m,a)=>Math.max(m,a.n||0),0)+1;
   const others={};let openMap=new Map(),doneMap=new Map();
   let db=null,sample=null,canImages=false,myDoc=null,writing=false,dirty=false,state='loading',loaded={open:false,done:false,acts:false},pending=null,setupShown=false;
+  // sizing/<id>: every split, resize and finished card, so Claude learns how Neal mis-sizes tasks
+  let sizingLog=[],bigCard=null,bigPending=null;
 
   const addDays=(s,n)=>{const d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return todayStr(d)};
   const isDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -795,7 +818,7 @@ const T=(function(){
   function refresh(){deal();rebuild();renderAll();maybeSetup()}
   function maybeSetup(){
     if(!loaded.open||!loaded.done||!loaded.acts)return;
-    const busy=['focus','reward','recess','add','review','cash','awful'].some(id=>$(id).classList.contains('on'));
+    const busy=['focus','reward','recess','add','review','cash','awful','bigger'].some(id=>$(id).classList.contains('on'));
     if(SEED.length&&!S.goal&&!busy&&!setupShown){setupShown=true;renderSetup();$('setup').classList.add('on')}
   }
 
@@ -818,6 +841,7 @@ const T=(function(){
     const toMap=snap=>new Map(snap.docs.map(d=>[d.id,Object.assign({},d.data(),{id:d.id})]));
     db.collection('tasks').where('status','==','open').onSnapshot(snap=>{openMap=toMap(snap);ready('open',snap);refresh()},fail);
     db.collection('tasks').where('doneDay','==',today).onSnapshot(snap=>{doneMap=toMap(snap);ready('done',snap);refresh()},fail);
+    db.collection('sizing').onSnapshot(snap=>{sizingLog=snap.docs.map(d=>d.data()||{})},()=>{});
     write();
     try{sample=await window.claude.use('sample')}catch(e){sample=null}
     if(sample){try{const l=await sample.limits();canImages=!!(l&&l.images)}catch(e){canImages=false}}
@@ -827,7 +851,16 @@ const T=(function(){
   // ── tasks ──
   const newId=()=>'t'+Date.now().toString(36)+rid().slice(0,4);
   async function putTask(fields){const id=newId();await db.doc('tasks/'+id).set(Object.assign({title:'',size:'M',first:'',tag:'',link:'',due:null,plan:null,project:null,days:[],status:'open',createdAt:Date.now()},fields));return id}
-  function taskDone(c,mode){if(!db||mode!=='done')return;db.doc('tasks/'+c.id).update({status:'done',doneDay:today,doneAt:new Date().toISOString()}).catch(()=>{})}
+  const minsIn=()=>timerStart?Math.max(0,Math.round((Date.now()-timerStart)/60000)):null;
+  function logSizing(o){if(!db)return;db.doc('sizing/'+newId()).set(Object.assign({day:today,at:Date.now(),device:devId},o)).catch(()=>{})}
+  // The last 30 sizing misses, newest first, in plain words for Claude's prompts.
+  function sizingNotes(){const plan={S:5,M:15,L:30,BOSS:45},lines=[];
+    for(const s of sizingLog.slice().sort((a,b)=>(b.at||0)-(a.at||0))){if(lines.length>=30)break;const t=`"${String(s.title||'').slice(0,80)}"${s.tag?' ('+s.tag+')':''}`;
+      if(s.kind==='split')lines.push(`- ${t}: sized ${s.from}, turned out bigger; Neal split it into ${s.parts} pieces`);
+      else if(s.kind==='resize')lines.push(`- ${t}: sized ${s.from}, really ${s.to}`);
+      else if(s.kind==='done'&&s.mode==='done'&&plan[s.size]&&s.mins!=null){if(s.size!=='S'&&s.mins>=1&&s.mins<=plan[s.size]/3)lines.push(`- ${t}: sized ${s.size}, done in ${s.mins} min`);else if(s.mins>=plan[s.size]*2)lines.push(`- ${t}: sized ${s.size}, took ${s.mins} min`)}}
+    return lines.length?`\nHow Neal's sizing has gone wrong before. Learn the pattern and size similar tasks the way they really went:\n${lines.join('\n')}\n`:''}
+  function taskDone(c,mode){if(!db)return;logSizing({kind:'done',taskId:c.id,title:c.title,tag:c.tag||'',size:c.size,mode,mins:minsIn()});if(mode!=='done')return;db.doc('tasks/'+c.id).update({status:'done',doneDay:today,doneAt:new Date().toISOString()}).catch(()=>{})}
   async function addPlain(raw){
     if(!raw)return;
     if(raw.startsWith('{')||raw.startsWith('```')||/["“]cards["”]\s*:/.test(raw)){const deck=parseDeck(raw);if(!deck||!Array.isArray(deck.cards)||!deck.cards.length){toast('That JSON didn\'t parse into cards.');return}showReview({cards:deck.cards,projects:[]},'chat');return}
@@ -857,7 +890,7 @@ Rules:
 - match: if a card is the same task as one already open (list below), give that task's id. Otherwise null.
 
 Already open tasks: ${JSON.stringify(open)}
-
+${sizingNotes()}
 Reply with only this JSON:
 {"cards":[{"title":"","size":"S","tag":"","first":"","due":null,"match":null}],
  "projects":[{"title":"","due":null,"subtasks":[{"title":"","size":"S","first":"","plan":"${today}"}],"skipped":[]}],
@@ -913,11 +946,64 @@ ${text?'The list:\n'+text:'The list is the attached photo of a handwritten page.
   $('snapFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f)readWithClaude({image:f})});
   $('stack').addEventListener('click',e=>{if(e.target.closest('[data-snap]')){e.stopPropagation();$('add').classList.add('on')}});
 
+  // ── bigger than I thought: Claude proposes pieces; nothing is written until SPLIT ──
+  const MINS={S:'~5 min',M:'~15 min',L:'~30 min',BOSS:'45+ min'};
+  function splitPrompt(c){const mins={S:5,M:15,L:30,BOSS:45}[c.size]||15;
+    return `Neal is 2 minutes into a task in ${CFG.title}, a swipe-deck app for an ADHD brain, and it turned out bigger than he sized it.
+Task: "${c.title}" (sized ${c.size}, about ${mins} min${c.tag?', tag '+c.tag:''}).${c.first?'\nIts first move was: '+c.first:''}
+
+Split it into 2 to 6 pieces, in the order he'd do them. Each piece is one sitting, one place, one verb, and done is visible.
+- title: starts with a verb, under 80 characters, specific to this task.
+- size by honest minutes: "S" up to 5, "M" about 15, "L" about 30. When torn, pick the smaller.
+- first: the literal first two minutes, concrete enough to do half-asleep. Never restate the title. Never use "should", "consider" or "make sure".
+- tag: "text", "email", "call", "errand" or "doc" when it fits, else "".
+Leave out anything the goal doesn't need.
+${sizingNotes()}
+Reply with only this JSON:
+{"subtasks":[{"title":"","size":"S","tag":"","first":""}]}`}
+  const typed=()=>$('bgAdd').value.split('\n').map(s=>s.trim()).filter(Boolean).map(t=>({title:t.slice(0,120),size:'S',first:'',tag:''}));
+  function bigger(c){if(!c)return;bigCard=c;bigPending={subs:[]};
+    $('bgWhat').textContent=`"${c.title}" is sized ${c.size} (${MINS[c.size]||''}). Split it into pieces you can finish, or keep it as one task.`;
+    $('bgAdd').value='';$('bgSizes').hidden=true;$('bgSplit').hidden=false;$('bgGo').disabled=false;
+    const busy=$('bgBusy');busy.hidden=false;busy.textContent=sample?'Claude is breaking it up…':'Type the pieces below, one per line.';
+    renderBig();$('bigger').classList.add('on');if(sample)suggestSubs(c)}
+  async function suggestSubs(c){
+    try{const out=await sample.json(splitPrompt(c),{modelTier:'default'});if(bigCard!==c)return;
+      bigPending.subs=(Array.isArray(out&&out.subtasks)?out.subtasks:[]).map(s=>Object.assign(clean(s),{keep:true})).filter(s=>s.title).slice(0,8);
+      $('bgBusy').textContent=bigPending.subs.length?'Tap a piece to drop it. Tap a size to change it.':'No ideas came back. Type the pieces below.'}
+    catch(e){if(bigCard!==c)return;$('bgBusy').textContent=(e&&e.code==='rate_limited'?'Claude is busy right now.':'Claude couldn\'t suggest pieces right now.')+' Type them below, one per line.'}
+    renderBig()}
+  function renderBig(){const p=bigPending;if(!p)return;
+    $('bgList').innerHTML=p.subs.map((s,i)=>`<button class="rvrow${s.keep?'':' off'}" data-i="${i}"><span class="rvk">${s.keep?'✓':'·'}</span><span class="rvt"><b>${esc(s.title)}</b>${s.first?`<span class="note">${esc(s.first)}</span>`:''}</span><span class="chips"><span class="chip ${s.size}" data-sz="1">${s.size==='BOSS'?'☠ boss':s.size}</span></span></button>`).join('');
+    const n=p.subs.filter(s=>s.keep).length+typed().length;$('bgGo').textContent=n?'SPLIT INTO '+n:'SPLIT IT';$('bgGo').disabled=!n}
+  function closeBig(){$('bigger').classList.remove('on');bigCard=null;bigPending=null}
+  async function applySplit(){const c=bigCard,p=bigPending;if(!c||!p)return;
+    if(!db){toast('Can\'t reach your deck yet. Try again in a moment.');return}
+    const parts=[...p.subs.filter(s=>s.keep),...typed()];if(!parts.length)return;$('bgGo').disabled=true;const ids=[];
+    try{for(const s of parts)ids.push(await putTask({title:s.title,size:s.size,first:s.first,tag:s.tag,due:c.dueDate||null,days:[today],project:c.title,parent:c.id,src:'split'}));
+      await db.doc('tasks/'+c.id).update({status:'split',splitDay:today,splitInto:ids})}
+    catch(e){toast(e&&e.code==='quota_exceeded'?'Deck storage is full.':'Couldn\'t save the split. Try again.');$('bgGo').disabled=false;return}
+    logSizing({kind:'split',taskId:c.id,title:c.title,tag:c.tag||'',from:c.size,parts:ids.length,partTitles:parts.map(s=>s.title).slice(0,8),mins:minsIn()});
+    ids.slice().reverse().forEach(id=>act({t:'top',id,why:'split'}));act({t:'split',id:c.id,count:ids.length});
+    closeBig();closeFocus();save();renderAll();toast('Split into '+ids.length+'. The first piece is on top. Swipe it.')}
+  function showSizes(){const c=bigCard;if(!c)return;$('bgSplit').hidden=true;$('bgSizes').hidden=false;
+    $('bgSizePick').innerHTML=['S','M','L','BOSS'].map(z=>`<button data-z="${z}"${z===c.size?' class="on" disabled':''}>${z==='BOSS'?'☠ BOSS':z}<small>${MINS[z]}${z===c.size?' · now':''}</small></button>`).join('')}
+  function resizeTo(z){const c=bigCard;if(!c||z===c.size)return;const from=c.size;
+    if(db)db.doc('tasks/'+c.id).update({size:z}).catch(()=>{});
+    logSizing({kind:'resize',taskId:c.id,title:c.title,tag:c.tag||'',from,to:z,mins:minsIn()});act({t:'resize',id:c.id,from,to:z});
+    c.size=z;closeBig();openFocus(c);toast('Now '+z+'. Logged, so Claude sizes these better next time.')}
+  $('bgList').addEventListener('click',e=>{const r=e.target.closest('.rvrow');if(!r||!bigPending)return;const s=bigPending.subs[+r.dataset.i];if(!s)return;
+    if(e.target.closest('[data-sz]')){const o=['S','M','L'];s.size=o[(o.indexOf(s.size)+1)%3];s.keep=true}else s.keep=!s.keep;renderBig()});
+  $('bgAdd').addEventListener('input',renderBig);
+  $('bgGo').onclick=applySplit;$('bgOne').onclick=showSizes;$('bgClose').onclick=closeBig;$('bgNever').onclick=closeBig;
+  $('bgAwful').onclick=()=>{closeBig();$('awful').classList.add('on')};
+  $('bgSizePick').addEventListener('click',e=>{const b=e.target.closest('[data-z]');if(b&&!b.disabled)resizeTo(b.dataset.z)});
+
   function emptyHtml(){
     const msg=state==='nodb'?'This view can\'t reach your deck.':state==='loading'||state==='slow'?'Loading your deck…':'Nothing on today\'s deck yet.';
-    return `<div class="empty"><h3>${state==='ok'||state==='paused'?'NEW DAY':'LOOP CLOSER'}</h3><p>${msg}${state==='ok'?' Write your list on paper, then snap it.':''}</p>${state==='ok'||state==='paused'?'<button class="snapgo" data-snap>📷 ADD TODAY\'S LIST</button>':''}</div>`}
+    return `<div class="empty"><h3>${state==='ok'||state==='paused'?'NEW DAY':esc(CFG.title.toUpperCase())}</h3><p>${msg}${state==='ok'?' Write your list on paper, then snap it.':''}</p>${state==='ok'||state==='paused'?'<button class="snapgo" data-snap>📷 ADD TODAY\'S LIST</button>':''}</div>`}
   function saveNote(){return state==='ok'?'Synced live across your devices. Claude can read today back.':'Saved on this device. It syncs when the connection is back.'}
-  return {act,taskDone,start,addPlain,emptyHtml,saveNote};
+  return {act,taskDone,start,addPlain,emptyHtml,saveNote,bigger};
 })();
 
 // ───────────────────────── WIRING ─────────────────────────
@@ -930,12 +1016,12 @@ $('noiseBtn').onclick=toggleNoise;
 $('sndBtn').onclick=()=>{S.sound=!S.sound;save();renderBoard();if(S.sound)snd.chip()};
 $('helpBtn').onclick=()=>$('helpSheet').classList.add('on');$('helpClose').onclick=()=>$('helpSheet').classList.remove('on');
 $('hacksBtn').onclick=()=>{$('helpSheet').classList.remove('on');$('hacksList').innerHTML=HACKS.map(h=>`<div class="h"><b>${esc(h[0])}</b>${esc(h[1])}</div>`).join('');$('hacksSheet').classList.add('on')};$('hacksClose').onclick=()=>$('hacksSheet').classList.remove('on');
-$('fDone').onclick=()=>completeCard('done');$('fChip').onclick=()=>completeCard('chip');$('fShelve').onclick=shelveCard;
+$('fDone').onclick=()=>completeCard('done');$('fBigger').onclick=()=>T.bigger(focusCard);$('fChip').onclick=()=>completeCard('chip');$('fShelve').onclick=shelveCard;
 $('fOpened').onclick=()=>{const c=focusCard;if(!c||S.opened[c.id])return;S.opened[c.id]=1;S.xp+=3;T.act({t:'open',id:c.id,xp:3});save();$('fOpened').classList.add('done');$('fOpened').textContent='opened ✓';snd.chip();buzz(30);toast('+3. Starting is the hard part and you did it.');renderBoard()};
 $('fParkBtn').onclick=()=>{const v=$('fPark').value.trim();if(!v)return;S.parked.push(v);T.act({t:'park',text:v,id:focusCard&&focusCard.id});$('fPark').value='';save();snd.chip();toast('Parked. It\'s safe. Back to the card.')};
 $('fPark').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('fParkBtn').click()}});
 document.querySelectorAll('.tpick button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tpick button').forEach(x=>x.classList.remove('on'));b.classList.add('on');startTimer(+b.dataset.m)});
-document.querySelectorAll('#awful .menu button').forEach(b=>b.onclick=()=>{const a=AWFUL[b.dataset.a];T.act({t:'awful',id:current&&current.id,wall:b.dataset.a});$('awful').classList.remove('on');toast('Wall: '+a.label+'. Door: on the card. Chip is enough.');openFocus(current,a.move)});
+document.querySelectorAll('#awful .menu button').forEach(b=>b.onclick=()=>{const a=AWFUL[b.dataset.a];const cc=focusCard||current;T.act({t:'awful',id:cc&&cc.id,wall:b.dataset.a});$('awful').classList.remove('on');toast('Wall: '+a.label+'. Door: on the card. Chip is enough.');openFocus(cc,a.move)});
 $('awfulClose').onclick=()=>$('awful').classList.remove('on');
 $('recessDone').onclick=()=>{$('recess').classList.remove('on');clearInterval(recessIv);renderAll()};
 $('rChain').onclick=()=>{$('reward').classList.remove('on');clearTimeout($('reward')._t);renderStack();if(current){afterReward();if(!$('recess').classList.contains('on'))openFocus(current)}};
@@ -966,7 +1052,7 @@ renderSetup();
 $('bundlePick').innerHTML=CFG.bundle.map((b,i)=>`<button data-b="${esc(b.key)}" class="${i===0?'on':''}">${esc(b.label)}</button>`).join('');
 document.querySelectorAll('#bundlePick button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#bundlePick button').forEach(x=>x.classList.remove('on'));b.classList.add('on');pickBundle=b.dataset.b});
 $('setupGo').onclick=()=>{const head=!S.seededHeadStart;S.goal=pickGoal;S.bundle=pickBundle;S.stake=pickStake;if(head){S.xp+=15;S.seededHeadStart=true}T.act({t:'setup',goal:pickGoal,bundle:pickBundle,stake:pickStake,xp:head?15:0});S.nextSurgeAt=Date.now()+(8+Math.random()*10)*60000;save();$('setup').classList.remove('on');ac();snd.win(1);confetti(80,false);toast('Dealt. +15 XP for showing up. Swipe the small one.');renderAll()};
-document.addEventListener('keydown',e=>{if(e.target.matches('input,textarea'))return;if($('focus').classList.contains('on')){if(e.key==='Enter')completeCard('done');if(e.key==='Escape')shelveCard();return}if($('reward').classList.contains('on')){if(e.key==='Enter')$('rChain').click();return}if(e.key==='ArrowRight')$('btnGo').click();if(e.key==='ArrowLeft')$('btnNah').click();if(e.key==='a')$('addBtn').click();if(e.key==='d')$('diceBtn').click()});
+document.addEventListener('keydown',e=>{if(e.target.matches('input,textarea'))return;if($('bigger').classList.contains('on')||$('awful').classList.contains('on'))return;if($('focus').classList.contains('on')){if(e.key==='Enter')completeCard('done');if(e.key==='Escape')shelveCard();return}if($('reward').classList.contains('on')){if(e.key==='Enter')$('rChain').click();return}if(e.key==='ArrowRight')$('btnGo').click();if(e.key==='ArrowLeft')$('btnNah').click();if(e.key==='a')$('addBtn').click();if(e.key==='d')$('diceBtn').click()});
 document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&$('focus').classList.contains('on')){try{if(navigator.wakeLock&&!wakeLock)wakeLock=await navigator.wakeLock.request('screen')}catch(e){}}});
 setInterval(renderClocks,1000);setInterval(()=>{renderRound();coach()},30000);
 
