@@ -195,6 +195,15 @@ body.shake{animation:bodyshake .4s}
 .cta a.btn{align-self:flex-start;background:var(--ink);color:var(--ground);text-decoration:none;border-radius:100px;padding:7px 14px;font-family:var(--mono);font-size:12px}
 #helpCredit a{color:var(--cobalt)}
 /* TTT additions */
+.round[hidden],.coach[hidden],.find[hidden],.findlist[hidden]{display:none}
+.find{position:relative}
+.find input{width:100%;box-sizing:border-box;background:#fff;color:var(--ink);border:2px solid var(--ink);border-radius:10px;padding:9px 12px;font:inherit;font-size:16px;box-shadow:3px 3px 0 var(--ink)}
+.findlist{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:20;display:flex;flex-direction:column;gap:6px;max-height:340px;overflow:auto;background:var(--paper);border:3px solid var(--ink);border-radius:12px;padding:8px;box-shadow:var(--shadow)}
+.findlist button{display:flex;align-items:center;gap:8px;text-align:left;border:2px solid var(--ink);border-radius:10px;padding:9px 10px;background:var(--card);font:inherit;font-size:14px;color:var(--ink)}
+.findlist button b{flex:1;min-width:0}
+.findlist button small{font-family:var(--mono);font-size:11px;flex:none}
+.findlist button:disabled{opacity:.5}
+.findlist p{margin:4px;font-size:13px}
 .date.sync{margin-top:2px}
 .snap{display:flex;flex-direction:column;gap:8px}
 .sheet label.snapbtn{display:block;text-align:center;cursor:pointer}
@@ -250,9 +259,12 @@ body.floating #mini{display:flex}
 
   <div class="ticker" id="ticker" hidden><span id="tickerTxt"></span></div>
   <div class="surgeb" id="surge" hidden><span class="tag">⚡ SURGE</span><span class="txt">Double XP for <em id="surgeT">5:00</em>. Anything you clear right now counts twice.</span></div>
-  <div class="round"><span class="tag" id="rTag">ROUND 1</span><span class="txt" id="rTxt">Loading…</span></div>
-  <div class="coach"><span class="who">COACH</span><span id="coachTxt">Just one. The smallest one.</span></div>
+  <div class="round" id="roundRow" hidden><span class="tag" id="rTag">ROUND 1</span><span class="txt" id="rTxt">Loading…</span></div>
+  <div class="coach" id="coachRow" hidden><span class="who">COACH</span><span id="coachTxt">Just one. The smallest one.</span></div>
   <div class="tonight" id="tonight" hidden><span class="tag">DUE</span><span class="txt" id="tonightTxt"></span><button id="tonightBtn">Jump to it</button></div>
+
+  <!-- TTT: search today's deck and every other open task -->
+  <div class="find" id="find" hidden><input type="search" id="findBox" placeholder="🔎 find a task" aria-label="Find a task" autocomplete="off" enterkeyhint="go"><div class="findlist" id="findList" hidden></div></div>
 
   <div class="stack" id="stack"></div>
 
@@ -265,6 +277,8 @@ body.floating #mini{display:flex}
   <div class="tools">
     <button id="diceBtn">🎲 pick for me</button>
     <button id="hardBtn">🔒 hard mode</button>
+    <button id="roundBtn" aria-pressed="false">round</button>
+    <button id="coachBtn" aria-pressed="false">coach</button>
     <button id="helpBtn">? help</button>
     <button id="macBtn" hidden></button>
   </div>
@@ -496,7 +510,7 @@ let ANCHOR=CFG.anchor||null;
 
 // ───────────────────────── STATE ─────────────────────────
 let S=load()||{};
-const D={xp:0,tix:0,combo:0,done:[],skips:{},shelved:[],order:null,custom:[],sound:true,lastDoneAt:0,skipRun:0,goal:0,bundle:'',stake:'',opened:{},parked:[],surgeUntil:0,hardUntil:0,sinceRecess:0,nextSurgeAt:0,seededHeadStart:false};
+const D={xp:0,tix:0,combo:0,done:[],skips:{},shelved:[],order:null,custom:[],sound:true,lastDoneAt:0,skipRun:0,goal:0,bundle:'',stake:'',opened:{},parked:[],surgeUntil:0,hardUntil:0,sinceRecess:0,nextSurgeAt:0,seededHeadStart:false,show:APP?{}:{round:true,coach:true}};
 for(const k in D)if(S[k]===undefined)S[k]=D[k];
 const cards=()=>[...S.custom,...SEED].reduce((a,c)=>(a[c.id]=c,a),{});
 if(!S.order||S.deckVersion!==DECK_VERSION){const customIds=S.custom.map(c=>c.id);const known=new Set(S.order||[]);const fresh=SEED.map(c=>c.id).filter(id=>!known.has(id));S.order=S.order?[...S.order.filter(id=>customIds.includes(id)||SEED.some(c=>c.id===id)),...fresh]:[...customIds,...SEED.map(c=>c.id)];S.deckVersion=DECK_VERSION}
@@ -550,6 +564,7 @@ function renderBoard(){
   document.body.classList.toggle('surge',Date.now()<S.surgeUntil);document.body.classList.toggle('hard',Date.now()<S.hardUntil);
   $('hardBtn').classList.toggle('on',Date.now()<S.hardUntil);$('btnNah').disabled=Date.now()<S.hardUntil||!current;
   $('sndBtn').textContent=S.sound?'🔊 sound':'🔇 muted';
+  ['round','coach'].forEach(k=>{const on=!!S.show[k];$(k+'Row').hidden=!on;const b=$(k+'Btn');b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.textContent=k+(on?' on':' off')});
 }
 function renderClocks(){
   const n=new Date();$('clock').textContent=n.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
@@ -789,13 +804,14 @@ const T=(function(){
   // Fold every device's actions, oldest first, into the shared part of the game state.
   function rebuild(){
     const acts=[...mine,...Object.values(others).flat()].filter(a=>a&&a.t).sort((a,b)=>(a.at-b.at)||(a.d<b.d?-1:a.d>b.d?1:0)||(a.n-b.n));
-    const st={done:[],shelved:[],skips:{},opened:{},parked:[],xp:0,tix:0,goal:0,bundle:'',stake:'',seededHeadStart:false};
+    const st={done:[],shelved:[],skips:{},opened:{},parked:[],xp:0,tix:0,goal:0,bundle:'',stake:'',seededHeadStart:false,show:{}};
     let order=SEED.map(c=>c.id);const has=id=>order.includes(id);
     for(const a of acts){
       if(a.t==='setup'){st.goal=a.goal||st.goal;st.bundle=a.bundle||'';st.stake=a.stake||'';if(a.xp&&!st.seededHeadStart){st.xp+=a.xp;st.seededHeadStart=true}}
       else if(a.t==='done'){if(!st.done.some(d=>d.id===a.id)){st.done.push({id:a.id,title:a.title,size:a.size,xp:a.xp||0,mode:a.mode,note:a.note||'',at:new Date(a.at).toISOString(),beat:!!a.beat});st.xp+=a.xp||0;st.tix+=a.tix||0}}
       else if(a.t==='skip'){st.skips[a.id]=(st.skips[a.id]||0)+1;if(has(a.id)){order=order.filter(x=>x!==a.id);order.push(a.id)}}
-      else if(a.t==='top'){if(has(a.id)){order=order.filter(x=>x!==a.id);order.unshift(a.id)}}
+      else if(a.t==='show'){if(a.k==='round'||a.k==='coach')st.show[a.k]=!!a.on}
+      else if(a.t==='top'){st.shelved=st.shelved.filter(x=>x!==a.id);if(has(a.id)){order=order.filter(x=>x!==a.id);order.unshift(a.id)}}
       else if(a.t==='shelve'){if(!st.shelved.includes(a.id))st.shelved.push(a.id)}
       else if(a.t==='open'){if(!st.opened[a.id]){st.opened[a.id]=1;st.xp+=a.xp||0}}
       else if(a.t==='park'){if(a.text)st.parked.push(a.text)}
@@ -815,7 +831,7 @@ const T=(function(){
   }
   function setState(s){state=s;const el=$('syncNote');el.hidden=false;
     el.textContent={loading:'connecting to your deck…',ok:'● synced live',slow:'can\'t reach your deck yet; still trying',paused:'sync paused; your taps are saved on this device',nodb:'this view can\'t reach your deck',full:'deck storage is full'}[s]||''}
-  function refresh(){deal();rebuild();renderAll();maybeSetup()}
+  function refresh(){deal();rebuild();renderAll();renderFind();maybeSetup()}
   function maybeSetup(){
     if(!loaded.open||!loaded.done||!loaded.acts)return;
     const busy=['focus','reward','recess','add','review','cash','awful','bigger'].some(id=>$(id).classList.contains('on'));
@@ -826,7 +842,7 @@ const T=(function(){
   async function start(){
     setState('loading');const slow=setTimeout(()=>{if(state==='loading')setState('slow')},10000);
     $('addHow').textContent='Or type it, one per line. ADD TO DECK puts them on top as they are; "sort it with Claude" sizes them and writes first moves. Prefix with ! for a boss.';
-    $('addChat').hidden=true;$('addClaude').hidden=false;
+    $('addChat').hidden=true;$('addClaude').hidden=false;$('find').hidden=false;
     try{db=await window.claude.use('db')}catch(e){db=null}
     if(!db){clearTimeout(slow);setState('nodb');renderAll();return}
     myDoc=db.doc('days/'+today+'/devices/'+devId);
@@ -946,6 +962,25 @@ ${text?'The list:\n'+text:'The list is the attached photo of a handwritten page.
   $('snapFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f)readWithClaude({image:f})});
   $('stack').addEventListener('click',e=>{if(e.target.closest('[data-snap]')){e.stopPropagation();$('add').classList.add('on')}});
 
+  // ── search: today's deck first, then shelved, then open tasks from other days, then today's closed ones ──
+  const norm=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  function findHits(){const words=norm($('findBox').value).split(/\s+/).filter(Boolean);if(!words.length)return null;const q=queue();
+    return [...allTasks().values()].filter(t=>{const h=norm([t.title,t.tag,t.project].join(' '));return words.every(w=>h.includes(w))}).map(t=>{
+      const pos=q.indexOf(t.id),d=S.done.find(x=>x.id===t.id);
+      if(d||t.status==='done')return {t,g:3,pos:0,note:d&&d.mode==='chip'?'chipped today':'done today'};
+      if(pos>=0)return {t,g:0,pos,note:pos?'card '+(pos+1)+' of '+q.length:'top card now'};
+      if(S.shelved.includes(t.id))return {t,g:1,pos:0,note:'shelved'};
+      return {t,g:2,pos:0,note:'not on today'}}).sort((a,b)=>a.g-b.g||a.pos-b.pos||(b.t.createdAt||0)-(a.t.createdAt||0))}
+  function renderFind(){const hits=findHits(),el=$('findList');el.hidden=!hits;if(!hits){el.innerHTML='';return}
+    el.innerHTML=hits.length?hits.slice(0,8).map(h=>`<button data-id="${esc(h.t.id)}"${h.g===3?' disabled':''}><b>${esc(h.t.title)}</b><small>${h.note}</small></button>`).join('')+(hits.length>8?`<p>${hits.length-8} more. Type another word to narrow it.</p>`:''):'<p>No open task matches that.</p>'}
+  function clearFind(){$('findBox').value='';$('findBox').blur();renderFind()}
+  async function pickFound(id){const t=openMap.get(id);if(!t)return;
+    if(!inToday(t)){try{await db.doc('tasks/'+id).update({days:[...new Set([...(t.days||[]),today])]})}catch(e){toast('Couldn\'t add that one. Try again.');return}}
+    act({t:'top',id,why:'find'});clearFind();renderAll();toast('On top of the deck. Swipe right to start it.')}
+  $('findBox').addEventListener('input',renderFind);
+  $('findBox').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();clearFind()}if(e.key==='Enter'){e.preventDefault();const b=$('findList').querySelector('button:not(:disabled)');if(b)b.click()}});
+  $('findList').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b&&!b.disabled)pickFound(b.dataset.id)});
+
   // ── bigger than I thought: Claude proposes pieces; nothing is written until SPLIT ──
   const MINS={S:'~5 min',M:'~15 min',L:'~30 min',BOSS:'45+ min'};
   function splitPrompt(c){const mins={S:5,M:15,L:30,BOSS:45}[c.size]||15;
@@ -1012,6 +1047,7 @@ $('btnNah').onclick=()=>{const el=topEl();el?flyOut(el,'l',nahCard):nahCard()};
 $('btnShrink').onclick=shrink;
 $('diceBtn').onclick=()=>dealer(false);
 $('hardBtn').onclick=()=>{if(Date.now()<S.hardUntil){toast('Already locked. '+Math.ceil((S.hardUntil-Date.now())/60000)+' min left.');return}S.hardUntil=Date.now()+15*60000;save();renderBoard();renderStack();buzz([40,30,40]);toast('🔒 Hard mode: no passes for 15 min, 1.5× XP. You bound future-you.')};
+['round','coach'].forEach(k=>$(k+'Btn').onclick=()=>{const on=!S.show[k];S.show=Object.assign({},S.show,{[k]:on});T.act({t:'show',k,on});save();renderBoard()});
 $('noiseBtn').onclick=toggleNoise;
 $('sndBtn').onclick=()=>{S.sound=!S.sound;save();renderBoard();if(S.sound)snd.chip()};
 $('helpBtn').onclick=()=>$('helpSheet').classList.add('on');$('helpClose').onclick=()=>$('helpSheet').classList.remove('on');
