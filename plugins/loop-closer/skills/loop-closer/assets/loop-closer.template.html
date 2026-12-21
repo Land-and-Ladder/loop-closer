@@ -90,7 +90,7 @@ code{font-family:var(--mono);font-size:.9em;background:rgba(0,0,0,.06);padding:1
 .empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;border:3px dashed var(--ink);border-radius:18px;padding:20px}
 .empty h3{font-family:var(--display);margin:0;font-size:20px}
 
-.actions{display:grid;grid-template-columns:1fr auto 1.4fr;gap:10px}
+.actions{position:relative;z-index:4;display:grid;grid-template-columns:1fr auto 1.4fr;gap:10px}
 .big{border:3px solid var(--ink);border-radius:14px;padding:14px 10px;font-family:var(--display);font-size:15px;box-shadow:var(--shadow);transition:transform .08s,box-shadow .08s;line-height:1}
 .big:active{transform:translate(4px,4px);box-shadow:2px 2px 0 var(--ink)}
 .big.nah{background:#fff;color:var(--ink)} .big.go{background:var(--cobalt);color:#fff}
@@ -196,6 +196,7 @@ body.shake{animation:bodyshake .4s}
 #helpCredit a{color:var(--cobalt)}
 /* TTT additions */
 .round[hidden],.coach[hidden],.find[hidden],.findlist[hidden]{display:none}
+.actions:has(#btnShrink[hidden]){grid-template-columns:1fr 1.4fr}
 .find{position:relative}
 .find input{width:100%;box-sizing:border-box;background:#fff;color:var(--ink);border:2px solid var(--ink);border-radius:10px;padding:9px 12px;font:inherit;font-size:16px;box-shadow:3px 3px 0 var(--ink)}
 .findlist{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:20;display:flex;flex-direction:column;gap:6px;max-height:340px;overflow:auto;background:var(--paper);border:3px solid var(--ink);border-radius:12px;padding:8px;box-shadow:var(--shadow)}
