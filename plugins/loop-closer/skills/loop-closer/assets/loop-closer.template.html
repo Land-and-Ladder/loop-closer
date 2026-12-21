@@ -843,7 +843,7 @@ const T=(function(){
   async function start(){
     setState('loading');const slow=setTimeout(()=>{if(state==='loading')setState('slow')},10000);
     $('addHow').textContent='Or type it, one per line. ADD TO DECK puts them on top as they are; "sort it with Claude" sizes them and writes first moves. Prefix with ! for a boss.';
-    $('addChat').hidden=true;$('addClaude').hidden=false;$('find').hidden=false;
+    $('addChat').hidden=true;$('addClaude').hidden=false;$('find').dataset.on='1';
     try{db=await window.claude.use('db')}catch(e){db=null}
     if(!db){clearTimeout(slow);setState('nodb');renderAll();return}
     myDoc=db.doc('days/'+today+'/devices/'+devId);
@@ -972,7 +972,8 @@ ${text?'The list:\n'+text:'The list is the attached photo of a handwritten page.
       if(pos>=0)return {t,g:0,pos,note:pos?'card '+(pos+1)+' of '+q.length:'top card now'};
       if(S.shelved.includes(t.id))return {t,g:1,pos:0,note:'shelved'};
       return {t,g:2,pos:0,note:'not on today'}}).sort((a,b)=>a.g-b.g||a.pos-b.pos||(b.t.createdAt||0)-(a.t.createdAt||0))}
-  function renderFind(){const hits=findHits(),el=$('findList');el.hidden=!hits;if(!hits){el.innerHTML='';return}
+  function renderFind(){const f=$('find');f.hidden=!(f.dataset.on&&allTasks().size);if(f.hidden&&$('findBox').value)$('findBox').value='';
+    const hits=findHits(),el=$('findList');el.hidden=!hits;if(!hits){el.innerHTML='';return}
     el.innerHTML=hits.length?hits.slice(0,8).map(h=>`<button data-id="${esc(h.t.id)}"${h.g===3?' disabled':''}><b>${esc(h.t.title)}</b><small>${h.note}</small></button>`).join('')+(hits.length>8?`<p>${hits.length-8} more. Type another word to narrow it.</p>`:''):'<p>No open task matches that.</p>'}
   function clearFind(){$('findBox').value='';$('findBox').blur();renderFind()}
   async function pickFound(id){const t=openMap.get(id);if(!t)return;
